@@ -32,3 +32,18 @@ services:
     build: npm run build
     start: npm run preview -- --host 127.0.0.1 --port 5174
     enabled: true
+
+  - id: journal
+    name: Журнал брокера
+    description: Открытия и закрытия фьючерсов
+    subdomain: journal
+    repo: https://github.com/merdovash/journal.git
+    branch: main
+    path: /var/www/services/journal
+    port: 5175
+    pm2Name: journal
+    install: npm ci
+    migrate: npm run db:migrate
+    build: npm run build
+    start: npm run preview -- --host 127.0.0.1 --port 5175
+    enabled: true
