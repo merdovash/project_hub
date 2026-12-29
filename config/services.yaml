@@ -47,3 +47,18 @@ services:
     build: npm run build
     start: npm run preview -- --host 127.0.0.1 --port 5175
     enabled: true
+
+  - id: futures
+    name: Фильтры фьючерсов
+    description: Срез рынка, позиции и сделки Walt
+    subdomain: futures
+    repo: https://github.com/merdovash/futures.git
+    branch: portal-integration
+    path: /var/www/services/futures
+    port: 5176
+    pm2Name: futures
+    install: npm ci
+    migrate: false
+    build: npm run build
+    start: npm run preview -- --host 127.0.0.1 --port 5176
+    enabled: true
