@@ -67,10 +67,14 @@ start_portal() {
 }
 
 HUB_NEEDS_WAIT=0
+HUB_BUILT=0
+# Коммит последней успешной сборки. Workflow и деплой сервисов обновляют код
+# заранее, поэтому сравнение HEAD до и после pull здесь не работает.
+DEPLOYED_MARK="$(git rev-parse --absolute-git-dir)/portal-deployed-sha"
 
 if [[ "$SKIP_PORTAL" != "1" ]]; then
   echo "==> Updating hub ($BRANCH)"
-  HUB_BEFORE="$(git rev-parse HEAD 2>/dev/null || true)"
+  HUB_BEFORE="$(cat "$DEPLOYED_MARK" 2>/dev/null || true)"
   git fetch origin "$BRANCH"
   git checkout "$BRANCH"
   git reset --hard "origin/$BRANCH"
@@ -84,6 +88,7 @@ if [[ "$SKIP_PORTAL" != "1" ]]; then
 
   if [[ "$HUB_CHANGED" == "1" ]]; then
     echo "==> Hub updated ($HUB_SHA_SHORT) — install/migrate/build"
+    rm -f "$DEPLOYED_MARK"
     echo "==> Installing hub dependencies"
     npm ci
 
@@ -95,6 +100,7 @@ if [[ "$SKIP_PORTAL" != "1" ]]; then
 
     start_portal
     HUB_NEEDS_WAIT=1
+    HUB_BUILT=1
   else
     echo "==> Hub unchanged ($HUB_SHA_SHORT) — skip install/migrate/build"
     if hub_is_healthy; then
@@ -129,6 +135,9 @@ if [[ "$SKIP_PORTAL" != "1" && "$HUB_NEEDS_WAIT" == "1" ]]; then
     code="$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 1 "http://127.0.0.1:${PORT}/" || true)"
     if [[ "$code" =~ ^[0-9]+$ && "$code" != "000" ]]; then
       echo "Hub ready (HTTP $code)"
+      if [[ "$HUB_BUILT" == "1" ]]; then
+        echo "$HUB_AFTER" > "$DEPLOYED_MARK"
+      fi
       break
     fi
     if [[ "$i" -eq 45 ]]; then

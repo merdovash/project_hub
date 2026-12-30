@@ -20,6 +20,9 @@ git fetch origin "$BRANCH"
 git checkout "$BRANCH"
 git reset --hard "origin/$BRANCH"
 
+DEPLOYED_MARK="$(git rev-parse --absolute-git-dir)/portal-deployed-sha"
+rm -f "$DEPLOYED_MARK"
+
 echo "==> Installing dependencies"
 npm ci
 
@@ -53,6 +56,7 @@ if [[ "$ALLOWED_HOSTS" != "true" ]]; then
 fi
 pm2 start npm --name "$APP_NAME" -- run preview -- --host 127.0.0.1 --port "$PORT"
 pm2 save
+git rev-parse HEAD > "$DEPLOYED_MARK"
 
 echo "==> Regenerating Caddyfile"
 node ./scripts/sync-services.mjs --caddy-only
