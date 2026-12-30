@@ -43,7 +43,7 @@ services:
     port: 5176
     pm2Name: futures
     install: npm ci
-    migrate: false
+    migrate: npm run db:migrate
     build: npm run build
     start: npm run preview -- --host 127.0.0.1 --port 5176
     enabled: true

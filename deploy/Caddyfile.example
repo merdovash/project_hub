@@ -8,6 +8,7 @@
 #   caddy run --config /var/www/portal/deploy/Caddyfile.generated
 
 example.com {
+	respond /internal/* 404
 	reverse_proxy 127.0.0.1:5180
 }
 

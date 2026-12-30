@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { getPool } from '../db/pool'
+import { logged } from '../logging/logger'
 import { hashPassword, verifyPassword } from './password'
 import {
   clearSessionCookie,
@@ -47,7 +48,7 @@ export async function handleAuthApi(
 
   if (pathname === '/api/auth/me' && method === 'GET') {
     const user = await getUserFromRequest(req)
-    sendJson(res, 200, { user })
+    sendJson(res, 200, user?.admin ? { user, canViewLogs: true } : { user })
     return true
   }
 
@@ -62,21 +63,21 @@ export async function handleAuthApi(
     }
 
     const pool = getPool()
-    const existing = await pool.query(`SELECT id FROM users WHERE email = $1`, [email])
+    const existing = await logged('sql', 'users.find_by_email', () => pool.query(`SELECT id FROM users WHERE email = $1`, [email]))()
     if (existing.rows.length > 0) {
       sendJson(res, 409, { error: 'Пользователь с таким email уже зарегистрирован' })
       return true
     }
 
     const passwordHash = hashPassword(password)
-    const inserted = await pool.query<{ id: string; email: string }>(
+    const inserted = await logged('sql', 'users.create', () => pool.query<{ id: string; email: string }>(
       `INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email`,
       [email, passwordHash],
-    )
+    ))()
     const user = inserted.rows[0]!
     const token = await createSession(String(user.id))
     setSessionCookie(res, token)
-    sendJson(res, 201, { user: { id: String(user.id), email: String(user.email) } })
+    sendJson(res, 201, { user: { id: String(user.id), email: String(user.email), admin: false } })
     return true
   }
 
@@ -91,10 +92,10 @@ export async function handleAuthApi(
     }
 
     const pool = getPool()
-    const found = await pool.query<{ id: string; email: string; password_hash: string }>(
-      `SELECT id, email, password_hash FROM users WHERE email = $1`,
+    const found = await logged('sql', 'users.find_credentials', () => pool.query<{ id: string; email: string; password_hash: string; admin: boolean }>(
+      `SELECT id, email, password_hash, admin FROM users WHERE email = $1`,
       [email],
-    )
+    ))()
     const row = found.rows[0]
     if (!row || !verifyPassword(password, String(row.password_hash))) {
       sendJson(res, 401, { error: 'Неверный email или пароль' })
@@ -103,7 +104,9 @@ export async function handleAuthApi(
 
     const token = await createSession(String(row.id))
     setSessionCookie(res, token)
-    sendJson(res, 200, { user: { id: String(row.id), email: String(row.email) } })
+    sendJson(res, 200, {
+      user: { id: String(row.id), email: String(row.email), admin: row.admin === true },
+    })
     return true
   }
 

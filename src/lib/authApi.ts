@@ -1,6 +1,7 @@
 export interface AuthUser {
   id: string
   email: string
+  admin: boolean
 }
 
 async function parseError(response: Response): Promise<string> {

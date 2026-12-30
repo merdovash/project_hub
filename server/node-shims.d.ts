@@ -40,6 +40,16 @@ declare module 'node:crypto' {
   export function timingSafeEqual(a: BufferInstance, b: BufferInstance): boolean
 }
 
+declare module 'node:async_hooks' {
+  export class AsyncLocalStorage<T> {
+    getStore(): T | undefined
+    run<R>(store: T, fn: () => R): R
+  }
+}
+
+declare function setTimeout(fn: () => void, ms: number): unknown
+declare function clearTimeout(timer: unknown): void
+
 declare module 'node:os' {
   export function tmpdir(): string
 }

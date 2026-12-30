@@ -28,6 +28,22 @@ Env задаётся один раз в корневом [`.env`](.env.example):
 
 Публичный API: `GET /api/services`.
 
+Общие логи сервисов: [docs/logging.md](docs/logging.md).
+
+## Администраторы
+
+Пользователь с `users.admin = true` видит логи и список пользователей и может менять роль других. Снять права администратора с себя через интерфейс нельзя.
+
+Первого администратора назначают на сервере из каталога portal:
+
+```bash
+./scripts/set-admin.sh user@example.com           # выдать права
+./scripts/set-admin.sh user@example.com --revoke  # снять права
+./scripts/set-admin.sh --list                     # показать пользователей
+```
+
+То же самое делает `npm run user:admin -- user@example.com`. Перезапуск portal не нужен.
+
 ## Auth
 
 Владелец `users` / `sessions`. Cookie `session` с `Domain` из `COOKIE_DOMAIN` (например `.example.com`).

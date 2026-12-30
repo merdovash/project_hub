@@ -1,7 +1,18 @@
 import { useEffect, useState } from 'react'
 import { AuthPanel } from './components/AuthPanel'
+import { LogsPage } from './components/LogsPage'
+import { UsersPage } from './components/UsersPage'
 import { fetchServices, type PublicService } from './lib/servicesApi'
 import { useAuthStore } from './store/authStore'
+
+type Page = 'services' | 'logs' | 'users'
+
+function readRoute(): { page: Page; requestId: string } {
+  const params = new URLSearchParams(window.location.search)
+  const logs = params.get('logs')
+  if (logs !== null) return { page: 'logs', requestId: logs }
+  return { page: params.has('users') ? 'users' : 'services', requestId: '' }
+}
 
 export default function App() {
   const init = useAuthStore((s) => s.init)
@@ -11,9 +22,25 @@ export default function App() {
   const [domain, setDomain] = useState('example.com')
   const [servicesError, setServicesError] = useState<string | null>(null)
 
+  const [route, setRoute] = useState(readRoute)
+  const isAdmin = Boolean(user?.admin)
+  const page: Page = isAdmin ? route.page : 'services'
+
+  const navigate = (next: Page, requestId = '') => {
+    const query = next === 'services' ? '' : `?${next}=${encodeURIComponent(requestId)}`
+    window.history.pushState(null, '', window.location.pathname + query)
+    setRoute({ page: next, requestId })
+  }
+
   useEffect(() => {
     void init()
   }, [init])
+
+  useEffect(() => {
+    const onPop = () => setRoute(readRoute())
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
 
   useEffect(() => {
     if (!user) return
@@ -63,7 +90,35 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mt-12 flex-1">
+      {isAdmin && (
+        <nav className="mt-8 flex flex-wrap gap-2">
+          {([
+            { label: 'Сервисы', value: 'services' },
+            { label: 'Логи', value: 'logs' },
+            { label: 'Пользователи', value: 'users' },
+          ] as const).map((tab) => (
+            <button
+              key={tab.label}
+              type="button"
+              onClick={() => navigate(tab.value)}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+                tab.value === page
+                  ? 'bg-[var(--accent)] text-white'
+                  : 'border border-[var(--line)] bg-white/60 text-[var(--muted)]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      <main className={`${isAdmin ? 'mt-8' : 'mt-12'} flex-1`}>
+        {page === 'logs' ? (
+          <LogsPage requestId={route.requestId} onOpen={(id) => navigate('logs', id)} />
+        ) : page === 'users' && user ? (
+          <UsersPage currentUserId={user.id} />
+        ) : (
         <section className="animate-rise" style={{ animationDelay: '80ms' }}>
           <h2 className="font-[Fraunces,serif] text-2xl font-semibold text-[var(--ink)]">Сервисы</h2>
           <p className="mt-1 text-sm text-[var(--muted)]">
@@ -98,6 +153,7 @@ export default function App() {
             </ul>
           )}
         </section>
+        )}
       </main>
 
       <footer className="mt-16 border-t border-[var(--line)] pt-6 text-xs text-[var(--muted)]">
