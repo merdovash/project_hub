@@ -10,6 +10,30 @@ export interface AuthUser {
   id: string
   email: string
   admin: boolean
+  /** Действующие права: у администратора всегда true. */
+  canViewLogs: boolean
+  canViewUsers: boolean
+}
+
+export interface PermissionRow {
+  id: string
+  email: string
+  admin: boolean
+  can_view_logs: boolean
+  can_view_users: boolean
+}
+
+export const AUTH_USER_COLUMNS = 'id, email, admin, can_view_logs, can_view_users'
+
+export function toAuthUser(row: PermissionRow): AuthUser {
+  const admin = row.admin === true
+  return {
+    id: String(row.id),
+    email: String(row.email),
+    admin,
+    canViewLogs: admin || row.can_view_logs === true,
+    canViewUsers: admin || row.can_view_users === true,
+  }
 }
 
 function parseCookies(header: string | undefined): Record<string, string> {
@@ -74,8 +98,8 @@ export async function getUserFromRequest(req: IncomingMessage): Promise<AuthUser
   const token = getSessionToken(req)
   if (!token) return null
   const pool = getPool()
-  const result = await logged('sql', 'sessions.find_user', () => pool.query<{ id: string; email: string; admin: boolean }>(
-    `SELECT u.id, u.email, u.admin
+  const result = await logged('sql', 'sessions.find_user', () => pool.query<PermissionRow>(
+    `SELECT u.id, u.email, u.admin, u.can_view_logs, u.can_view_users
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = $1 AND s.expires_at > now()`,
@@ -83,5 +107,5 @@ export async function getUserFromRequest(req: IncomingMessage): Promise<AuthUser
   ))()
   const row = result.rows[0]
   if (!row) return null
-  return { id: String(row.id), email: String(row.email), admin: row.admin === true }
+  return toAuthUser(row)
 }

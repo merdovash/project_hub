@@ -2,6 +2,8 @@ export interface AuthUser {
   id: string
   email: string
   admin: boolean
+  canViewLogs: boolean
+  canViewUsers: boolean
 }
 
 async function parseError(response: Response): Promise<string> {

@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { getUserFromRequest } from '../auth/session'
 import { log } from '../logging/logger'
 import { isUuid } from '../logging/records'
-import { changeRole, listUsers } from './store'
+import { changeRole, listUsers, parsePermissionChange, type PermissionChange } from './store'
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.statusCode = status
@@ -11,7 +11,7 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body))
 }
 
-async function readAdminFlag(req: IncomingMessage): Promise<boolean | null> {
+async function readChange(req: IncomingMessage): Promise<PermissionChange | null> {
   // JSON-заголовок не даёт отправить запрос обычной формой с чужого сайта.
   const type = req.headers['content-type']
   if (typeof type !== 'string' || !type.toLowerCase().startsWith('application/json')) return null
@@ -21,8 +21,7 @@ async function readAdminFlag(req: IncomingMessage): Promise<boolean | null> {
     if (raw.length > 1000) return null
   }
   try {
-    const body = JSON.parse(raw) as { admin?: unknown } | null
-    return typeof body?.admin === 'boolean' ? body.admin : null
+    return parsePermissionChange(JSON.parse(raw))
   } catch {
     return null
   }
@@ -44,26 +43,27 @@ export async function handleUsersApi(
     sendJson(res, 401, { error: 'Требуется вход' })
     return true
   }
+  if (isList) {
+    if (!actor.canViewUsers) sendJson(res, 403, { error: 'Нет доступа к списку пользователей' })
+    else sendJson(res, 200, { users: await listUsers() })
+    return true
+  }
   if (!actor.admin) {
     sendJson(res, 403, { error: 'Нужны права администратора' })
     return true
   }
-  if (isList) {
-    sendJson(res, 200, { users: await listUsers() })
-    return true
-  }
 
-  const admin = await readAdminFlag(req)
-  if (!isUuid(target) || admin === null) {
+  const change = await readChange(req)
+  if (!isUuid(target) || !change) {
     sendJson(res, 400, { error: 'Некорректный запрос' })
     return true
   }
-  const result = await changeRole(actor.id, target.toLowerCase(), admin)
+  const result = await changeRole(actor.id, target.toLowerCase(), change)
   if (!result.ok) {
     sendJson(res, result.status, { error: result.error })
     return true
   }
-  log.info(`Пользователь ${actor.id} ${admin ? 'выдал' : 'снял'} права администратора: ${target}`)
+  log.info(`Пользователь ${actor.id} установил ${change.permission}=${change.value} для ${target}`)
   sendJson(res, 200, { user: result.user })
   return true
 }

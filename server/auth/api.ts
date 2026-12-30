@@ -3,12 +3,15 @@ import { getPool } from '../db/pool'
 import { logged } from '../logging/logger'
 import { hashPassword, verifyPassword } from './password'
 import {
+  AUTH_USER_COLUMNS,
   clearSessionCookie,
   createSession,
   destroySession,
   getSessionToken,
   getUserFromRequest,
   setSessionCookie,
+  toAuthUser,
+  type PermissionRow,
 } from './session'
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -48,7 +51,7 @@ export async function handleAuthApi(
 
   if (pathname === '/api/auth/me' && method === 'GET') {
     const user = await getUserFromRequest(req)
-    sendJson(res, 200, user?.admin ? { user, canViewLogs: true } : { user })
+    sendJson(res, 200, user?.canViewLogs ? { user, canViewLogs: true } : { user })
     return true
   }
 
@@ -70,14 +73,14 @@ export async function handleAuthApi(
     }
 
     const passwordHash = hashPassword(password)
-    const inserted = await logged('sql', 'users.create', () => pool.query<{ id: string; email: string }>(
-      `INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email`,
+    const inserted = await logged('sql', 'users.create', () => pool.query<PermissionRow>(
+      `INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING ${AUTH_USER_COLUMNS}`,
       [email, passwordHash],
     ))()
     const user = inserted.rows[0]!
     const token = await createSession(String(user.id))
     setSessionCookie(res, token)
-    sendJson(res, 201, { user: { id: String(user.id), email: String(user.email), admin: false } })
+    sendJson(res, 201, { user: toAuthUser(user) })
     return true
   }
 
@@ -92,8 +95,8 @@ export async function handleAuthApi(
     }
 
     const pool = getPool()
-    const found = await logged('sql', 'users.find_credentials', () => pool.query<{ id: string; email: string; password_hash: string; admin: boolean }>(
-      `SELECT id, email, password_hash, admin FROM users WHERE email = $1`,
+    const found = await logged('sql', 'users.find_credentials', () => pool.query<PermissionRow & { password_hash: string }>(
+      `SELECT ${AUTH_USER_COLUMNS}, password_hash FROM users WHERE email = $1`,
       [email],
     ))()
     const row = found.rows[0]
@@ -104,9 +107,7 @@ export async function handleAuthApi(
 
     const token = await createSession(String(row.id))
     setSessionCookie(res, token)
-    sendJson(res, 200, {
-      user: { id: String(row.id), email: String(row.email), admin: row.admin === true },
-    })
+    sendJson(res, 200, { user: toAuthUser(row) })
     return true
   }
 

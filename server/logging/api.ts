@@ -1,10 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { getUserFromRequest } from '../auth/session'
 import { listPublicServices, loadServicesConfig } from '../services/config'
+import { recordsToCsv } from './csv'
 import { isUuid, MAX_BATCH, parseRecord, tokenMatches, type LogRecord } from './records'
 import { insertRecords, listRequests, requestRecords } from './store'
 
 const MAX_BODY = 8 * 1024 * 1024
+const MAX_EXPORT = 20000
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.statusCode = status
@@ -84,7 +86,7 @@ export async function handleLogsApi(
     sendJson(res, 401, { error: 'Требуется вход' })
     return true
   }
-  if (!user.admin) {
+  if (!user.canViewLogs) {
     sendJson(res, 403, { error: 'Нет доступа к логам' })
     return true
   }
@@ -107,9 +109,24 @@ export async function handleLogsApi(
     return true
   }
 
-  const requestId = pathname.slice('/api/logs/'.length)
+  const tail = pathname.slice('/api/logs/'.length)
+  const csv = tail.endsWith('/csv')
+  const requestId = csv ? tail.slice(0, -'/csv'.length) : tail
   if (!isUuid(requestId)) {
     sendJson(res, 400, { error: 'Некорректный идентификатор запроса' })
+    return true
+  }
+  if (csv) {
+    const records = await requestRecords(requestId, MAX_EXPORT)
+    if (records.length === 0) {
+      sendJson(res, 404, { error: 'Записи запроса не найдены' })
+      return true
+    }
+    res.statusCode = 200
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+    res.setHeader('Content-Disposition', `attachment; filename="request-${requestId}.csv"`)
+    res.setHeader('Cache-Control', 'no-store')
+    res.end(recordsToCsv(records))
     return true
   }
   sendJson(res, 200, { records: await requestRecords(requestId) })

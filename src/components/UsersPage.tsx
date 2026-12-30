@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useState } from 'react'
 
+type ViewPermission = 'can_view_logs' | 'can_view_users'
+type Permission = 'admin' | ViewPermission
+
 interface PortalUser {
   id: string
   email: string
   admin: boolean
+  can_view_logs: boolean
+  can_view_users: boolean
   created_at: string
 }
+
+const VIEW_PERMISSIONS: { key: ViewPermission; label: string }[] = [
+  { key: 'can_view_logs', label: 'Просмотр логов' },
+  { key: 'can_view_users', label: 'Просмотр пользователей' },
+]
 
 const button =
   'rounded-lg border border-[var(--line)] bg-white/70 px-3 py-1.5 text-sm font-medium hover:bg-white disabled:opacity-50'
@@ -26,7 +36,7 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Не удалось выполнить запрос'
 }
 
-export function UsersPage({ currentUserId }: { currentUserId: string }) {
+export function UsersPage({ currentUserId, canEdit }: { currentUserId: string; canEdit: boolean }) {
   const [users, setUsers] = useState<PortalUser[] | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState<string | null>(null)
@@ -45,12 +55,14 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
     void load()
   }, [load])
 
-  const changeRole = async (user: PortalUser) => {
+  const change = async (user: PortalUser, permission: Permission) => {
     setSaving(user.id)
     setConfirming(null)
     setError('')
     try {
-      const data = await request<{ user: PortalUser }>(`/api/users/${user.id}/role`, { admin: !user.admin })
+      const data = await request<{ user: PortalUser }>(`/api/users/${user.id}/role`, {
+        [permission]: !user[permission],
+      })
       setUsers((prev) => prev?.map((item) => (item.id === user.id ? data.user : item)) ?? prev)
     } catch (err) {
       setError(errorText(err))
@@ -75,47 +87,65 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
             const self = user.id === currentUserId
             const action = user.admin ? 'Снять права' : 'Сделать администратором'
             return (
-              <li key={user.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm">
-                <div className="min-w-0 flex-1 basis-56">
-                  <p className="font-medium break-all">
-                    {user.email}
-                    {self && <span className="font-normal text-[var(--muted)]"> (вы)</span>}
-                  </p>
-                  <p className="text-xs text-[var(--muted)]">
-                    Регистрация: {new Date(user.created_at).toLocaleDateString('ru-RU')}
-                  </p>
-                </div>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                    user.admin ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--muted)]'
-                  }`}
-                >
-                  {user.admin ? 'Администратор' : 'Пользователь'}
-                </span>
-                <div className="flex min-w-56 flex-wrap justify-end gap-2">
-                  {self ? (
-                    <span className="text-xs text-[var(--muted)]">Свою роль изменить нельзя</span>
-                  ) : confirming === user.id ? (
-                    <>
-                      <button
-                        type="button"
-                        className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white"
-                        onClick={() => void changeRole(user)}
-                      >
-                        Подтвердить
-                      </button>
-                      <button type="button" className={button} onClick={() => setConfirming(null)}>Отмена</button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className={button}
-                      disabled={saving !== null}
-                      onClick={() => setConfirming(user.id)}
-                    >
-                      {saving === user.id ? 'Сохранение…' : action}
-                    </button>
+              <li key={user.id} className="px-4 py-3 text-sm">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <div className="min-w-0 flex-1 basis-56">
+                    <p className="font-medium break-all">
+                      {user.email}
+                      {self && <span className="font-normal text-[var(--muted)]"> (вы)</span>}
+                    </p>
+                    <p className="text-xs text-[var(--muted)]">
+                      Регистрация: {new Date(user.created_at).toLocaleDateString('ru-RU')}
+                    </p>
+                  </div>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                      user.admin ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--muted)]'
+                    }`}
+                  >
+                    {user.admin ? 'Администратор' : 'Пользователь'}
+                  </span>
+                  {canEdit && (
+                    <div className="flex min-w-56 flex-wrap justify-end gap-2">
+                      {self ? (
+                        <span className="text-xs text-[var(--muted)]">Свою роль изменить нельзя</span>
+                      ) : confirming === user.id ? (
+                        <>
+                          <button
+                            type="button"
+                            className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white"
+                            onClick={() => void change(user, 'admin')}
+                          >
+                            Подтвердить
+                          </button>
+                          <button type="button" className={button} onClick={() => setConfirming(null)}>Отмена</button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className={button}
+                          disabled={saving !== null}
+                          onClick={() => setConfirming(user.id)}
+                        >
+                          {action}
+                        </button>
+                      )}
+                    </div>
                   )}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+                  {VIEW_PERMISSIONS.map(({ key, label }) => (
+                    <label key={key} className="flex items-center gap-2 text-[var(--muted)]">
+                      <input
+                        type="checkbox"
+                        className="accent-[var(--accent)]"
+                        checked={user.admin || user[key]}
+                        disabled={!canEdit || user.admin || saving !== null}
+                        onChange={() => void change(user, key)}
+                      />
+                      {label}
+                    </label>
+                  ))}
                 </div>
               </li>
             )

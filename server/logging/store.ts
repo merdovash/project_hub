@@ -165,6 +165,6 @@ export async function listRequests(filter: LogFilter): Promise<LogRecord[]> {
   return selectRecords(where.join(' AND '), 'ts DESC, id DESC', filter.limit, params)
 }
 
-export async function requestRecords(requestId: string): Promise<LogRecord[]> {
-  return selectRecords('request_id = $1::uuid', 'ts ASC, seq ASC', 2000, [requestId])
+export async function requestRecords(requestId: string, limit = 2000): Promise<LogRecord[]> {
+  return selectRecords('request_id = $1::uuid', 'ts ASC, seq ASC', limit, [requestId])
 }

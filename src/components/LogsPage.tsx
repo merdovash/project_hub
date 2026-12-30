@@ -130,6 +130,11 @@ function RequestCard({ requestId, onBack }: { requestId: string; onBack: () => v
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} onClick={onBack}>← К списку</button>
         <button type="button" className={button} onClick={load}>Обновить</button>
+        {records && records.length > 0 && (
+          <a className={button} href={`/api/logs/${encodeURIComponent(requestId)}/csv`} download>
+            Скачать CSV
+          </a>
+        )}
       </div>
       {summary && (
         <p className="mt-5 flex flex-wrap gap-3 text-base">

@@ -23,8 +23,15 @@ export default function App() {
   const [servicesError, setServicesError] = useState<string | null>(null)
 
   const [route, setRoute] = useState(readRoute)
-  const isAdmin = Boolean(user?.admin)
-  const page: Page = isAdmin ? route.page : 'services'
+  const tabs = (
+    [
+      { label: 'Сервисы', value: 'services', allowed: true },
+      { label: 'Логи', value: 'logs', allowed: Boolean(user?.canViewLogs) },
+      { label: 'Пользователи', value: 'users', allowed: Boolean(user?.canViewUsers) },
+    ] as const
+  ).filter((tab) => tab.allowed)
+  const hasNav = tabs.length > 1
+  const page: Page = tabs.some((tab) => tab.value === route.page) ? route.page : 'services'
 
   const navigate = (next: Page, requestId = '') => {
     const query = next === 'services' ? '' : `?${next}=${encodeURIComponent(requestId)}`
@@ -90,13 +97,9 @@ export default function App() {
         </div>
       </header>
 
-      {isAdmin && (
+      {hasNav && (
         <nav className="mt-8 flex flex-wrap gap-2">
-          {([
-            { label: 'Сервисы', value: 'services' },
-            { label: 'Логи', value: 'logs' },
-            { label: 'Пользователи', value: 'users' },
-          ] as const).map((tab) => (
+          {tabs.map((tab) => (
             <button
               key={tab.label}
               type="button"
@@ -113,11 +116,11 @@ export default function App() {
         </nav>
       )}
 
-      <main className={`${isAdmin ? 'mt-8' : 'mt-12'} flex-1`}>
+      <main className={`${hasNav ? 'mt-8' : 'mt-12'} flex-1`}>
         {page === 'logs' ? (
           <LogsPage requestId={route.requestId} onOpen={(id) => navigate('logs', id)} />
         ) : page === 'users' && user ? (
-          <UsersPage currentUserId={user.id} />
+          <UsersPage currentUserId={user.id} canEdit={user.admin} />
         ) : (
         <section className="animate-rise" style={{ animationDelay: '80ms' }}>
           <h2 className="font-[Fraunces,serif] text-2xl font-semibold text-[var(--ink)]">Сервисы</h2>

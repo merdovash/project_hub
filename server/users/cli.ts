@@ -22,7 +22,12 @@ async function main(): Promise<number> {
   if (list) {
     const users = await listUsers()
     if (users.length === 0) console.log('Пользователей нет')
-    for (const user of users) console.log(`${user.admin ? 'admin' : 'user '}  ${user.email}`)
+    for (const user of users) {
+      const extra = user.admin
+        ? []
+        : [user.can_view_logs && 'logs', user.can_view_users && 'users'].filter(Boolean)
+      console.log(`${user.admin ? 'admin' : 'user '}  ${user.email}${extra.length ? `  [${extra.join(', ')}]` : ''}`)
+    }
     return 0
   }
 
